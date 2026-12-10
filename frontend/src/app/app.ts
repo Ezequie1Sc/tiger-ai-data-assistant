@@ -3,6 +3,48 @@ import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
+interface DashboardTrend {
+  date: string;
+  revenue: number;
+  sales_count: number;
+}
+
+interface DashboardProduct {
+  name: string;
+  revenue: number;
+  units_sold: number;
+}
+
+interface DashboardBranch {
+  name: string;
+  revenue: number;
+  sales_count: number;
+}
+
+interface DashboardData {
+  source: 'fictional-demo';
+  summary: {
+    total_revenue: number;
+    total_sales: number;
+    average_ticket: number;
+  };
+  trends: DashboardTrend[];
+  top_products: DashboardProduct[];
+  branches: DashboardBranch[];
+}
+
+type AssistantValue = string | number | null;
+type AssistantRow = Record<string, AssistantValue>;
+
+interface AssistantResponse {
+  answer: string;
+  mode: 'demo' | 'tiger-mcp' | 'direct-postgres' | 'error';
+  source: string;
+  data: AssistantRow[];
+  sql: string | null;
+  execution_ms: number;
+}
+
 @Component({
   selector: 'app-root',
   imports: [CommonModule, FormsModule],
@@ -17,11 +59,11 @@ export class App implements OnInit {
   protected activeView = 'dashboard';
   protected loading = true;
   protected error = '';
-  protected health: any = null;
-  protected dashboard: any = null;
+  protected health: { tiger_cloud_connected: boolean } | null = null;
+  protected dashboard: DashboardData | null = null;
   protected question = '';
   protected assistantLoading = false;
-  protected assistantResult: any = null;
+  protected assistantResult: AssistantResponse | null = null;
 
   constructor(private http: HttpClient, private cdr: ChangeDetectorRef) {}
 
@@ -32,7 +74,7 @@ export class App implements OnInit {
   loadDashboard(): void {
     this.loading = true;
     this.error = '';
-    this.http.get<any>(`${this.apiBase}/api/v1/dashboard?days=30`).subscribe({
+    this.http.get<DashboardData>(`${this.apiBase}/api/v1/dashboard?days=30`).subscribe({
       next: (data) => {
         this.dashboard = data;
         this.loading = false;
@@ -44,7 +86,7 @@ export class App implements OnInit {
         this.cdr.detectChanges();
       },
     });
-    this.http.get<any>(`${this.apiBase}/health`).subscribe({
+    this.http.get<{ tiger_cloud_connected: boolean }>(`${this.apiBase}/health`).subscribe({
       next: (data) => {
         this.health = data;
         this.cdr.detectChanges();
@@ -65,7 +107,7 @@ export class App implements OnInit {
     if (question.length < 3) return;
     this.assistantLoading = true;
     this.assistantResult = null;
-    this.http.post<any>(`${this.apiBase}/api/v1/assistant/query`, { question, limit: 10 }).subscribe({
+    this.http.post<AssistantResponse>(`${this.apiBase}/api/v1/assistant/query`, { question, limit: 10 }).subscribe({
       next: (result) => {
         this.assistantResult = result;
         this.assistantLoading = false;
@@ -76,6 +118,9 @@ export class App implements OnInit {
           answer: 'The assistant request failed. Verify the API is running.',
           mode: 'error',
           source: 'unavailable',
+          data: [],
+          sql: null,
+          execution_ms: 0,
         };
         this.assistantLoading = false;
         this.cdr.detectChanges();
@@ -84,6 +129,32 @@ export class App implements OnInit {
   }
 
   asCurrency(value: number): string {
-    return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  }
+
+  barHeight(value: number): number {
+    const maxRevenue = Math.max(...(this.dashboard?.trends.map((row) => row.revenue) ?? [0]));
+    return maxRevenue > 0 ? Math.max(4, (value / maxRevenue) * 100) : 0;
+  }
+
+  assistantColumns(row: AssistantRow): string[] {
+    return Object.keys(row);
+  }
+
+  assistantValue(row: AssistantRow, column: string): string {
+    const value = row[column];
+    if (value === null || value === undefined) return '—';
+    if (column === 'revenue') return this.asCurrency(Number(value));
+    if (column === 'hour') return `${String(value).padStart(2, '0')}:00`;
+    return String(value);
+  }
+
+  assistantColumnLabel(column: string): string {
+    return column.replaceAll('_', ' ');
   }
 }

@@ -77,10 +77,21 @@ def health() -> dict:
 
 @app.get("/api/v1/dashboard")
 def dashboard(days: int = Query(default=30, ge=1, le=90)) -> dict:
-    cutoff = (date.today() - timedelta(days=days)).isoformat()
+    cutoff = (date.today() - timedelta(days=days - 1)).isoformat()
     filtered_sales = [row for row in DEMO["sales"] if row["date"] >= cutoff]
     revenue = round(sum(row["revenue"] for row in filtered_sales), 2)
     count = len(filtered_sales)
+    product_totals: dict[str, dict[str, float | int]] = {}
+    branch_totals: dict[str, dict[str, float | int]] = {}
+    for row in filtered_sales:
+        product = product_totals.setdefault(row["product"], {"revenue": 0.0, "units_sold": 0})
+        product["revenue"] += row["revenue"]
+        product["units_sold"] += row["quantity"]
+
+        branch = branch_totals.setdefault(row["branch"], {"revenue": 0.0, "sales_count": 0})
+        branch["revenue"] += row["revenue"]
+        branch["sales_count"] += 1
+
     return {
         "source": "fictional-demo",
         "summary": {
@@ -89,8 +100,22 @@ def dashboard(days: int = Query(default=30, ge=1, le=90)) -> dict:
             "average_ticket": round(revenue / count, 2) if count else 0.0,
         },
         "trends": [row for row in DEMO["trends"] if row["date"] >= cutoff],
-        "top_products": DEMO["top_products"][:10],
-        "branches": DEMO["branches"],
+        "top_products": [
+            {"name": name, **values}
+            for name, values in sorted(
+                product_totals.items(),
+                key=lambda item: item[1]["revenue"],
+                reverse=True,
+            )[:10]
+        ],
+        "branches": [
+            {"name": name, **values}
+            for name, values in sorted(
+                branch_totals.items(),
+                key=lambda item: item[1]["revenue"],
+                reverse=True,
+            )
+        ],
     }
 
 
@@ -101,7 +126,7 @@ def sales(limit: int = Query(default=50, ge=1, le=200)) -> dict:
 
 @app.get("/api/v1/sales/trends")
 def sales_trends(days: int = Query(default=30, ge=1, le=90)) -> dict:
-    cutoff = (date.today() - timedelta(days=days)).isoformat()
+    cutoff = (date.today() - timedelta(days=days - 1)).isoformat()
     return {
         "source": "fictional-demo",
         "items": [row for row in DEMO["trends"] if row["date"] >= cutoff],
@@ -125,7 +150,7 @@ def hourly() -> dict:
 
 @app.get("/api/v1/analytics/daily")
 def daily(days: int = Query(default=30, ge=1, le=90)) -> dict:
-    cutoff = (date.today() - timedelta(days=days)).isoformat()
+    cutoff = (date.today() - timedelta(days=days - 1)).isoformat()
     return {
         "source": "fictional-demo",
         "items": [row for row in DEMO["trends"] if row["date"] >= cutoff],

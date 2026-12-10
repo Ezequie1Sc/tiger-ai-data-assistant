@@ -21,7 +21,11 @@ def test_dashboard_has_demo_source():
     body = response.json()
     assert body["source"] == "fictional-demo"
     assert body["summary"]["total_sales"] >= 0
-    assert len(body["trends"]) >= 0
+    assert len(body["trends"]) == 30
+    assert round(sum(row["revenue"] for row in body["top_products"]), 2) == body["summary"]["total_revenue"]
+    assert round(sum(row["revenue"] for row in body["branches"]), 2) == body["summary"]["total_revenue"]
+    assert all(row["units_sold"] > 0 for row in body["top_products"])
+    assert all(row["sales_count"] > 0 for row in body["branches"])
 
 
 def test_result_limits_are_enforced():

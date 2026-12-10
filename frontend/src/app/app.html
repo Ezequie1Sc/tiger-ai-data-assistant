@@ -72,12 +72,20 @@
               <div><p>Revenue trend</p><h2>Last 30 days</h2></div>
               <span class="period">DAILY</span>
             </div>
-            <div class="bar-chart" aria-label="Daily revenue chart">
+            <div class="bar-chart" role="list" aria-label="Daily revenue by day">
               @for (row of dashboard.trends; track row.date) {
-                <div class="bar" [style.height.%]="row.revenue / 900 * 100" [title]="row.date + ': ' + asCurrency(row.revenue)">
-                  <span></span>
-                </div>
+                <span
+                  class="bar"
+                  role="listitem"
+                  [style.height.%]="barHeight(row.revenue)"
+                  [attr.aria-label]="row.date + ': ' + asCurrency(row.revenue)"
+                  [title]="row.date + ': ' + asCurrency(row.revenue)">
+                </span>
               }
+            </div>
+            <div class="chart-axis" aria-hidden="true">
+              <span>{{ dashboard.trends[0]?.date }}</span>
+              <span>{{ dashboard.trends[dashboard.trends.length - 1]?.date }}</span>
             </div>
           </article>
 
@@ -89,7 +97,10 @@
               @for (product of dashboard.top_products.slice(0, 5); track product.name; let i = $index) {
                 <div class="ranking-row">
                   <span class="rank">{{ i + 1 }}</span>
-                  <div><strong>{{ product.name }}</strong><small>{{ asCurrency(product.revenue) }}</small></div>
+                  <div class="product-stats">
+                    <strong>{{ product.name }}</strong>
+                    <small>{{ product.units_sold }} units · {{ asCurrency(product.revenue) }}</small>
+                  </div>
                   <div class="mini-track"><span [style.width.%]="product.revenue / dashboard.top_products[0].revenue * 100"></span></div>
                 </div>
               }
@@ -105,6 +116,7 @@
                 <div>
                   <span>{{ branch.name }}</span>
                   <strong>{{ asCurrency(branch.revenue) }}</strong>
+                  <small>{{ branch.sales_count }} sales</small>
                 </div>
               }
             </div>
@@ -148,12 +160,19 @@
               @if (assistantResult.data?.length) {
                 <div class="result-table">
                   <table>
-                    <thead><tr><th>Result</th><th>Value</th></tr></thead>
+                    <thead>
+                      <tr>
+                        @for (column of assistantColumns(assistantResult.data[0]); track column) {
+                          <th scope="col">{{ assistantColumnLabel(column) }}</th>
+                        }
+                      </tr>
+                    </thead>
                     <tbody>
-                      @for (row of assistantResult.data.slice(0, 8); track $index) {
+                      @for (row of assistantResult.data; track $index) {
                         <tr>
-                          <td>{{ row.name || row.date || row.hour }}</td>
-                          <td>{{ row.revenue ? asCurrency(row.revenue) : (row.sales_count ?? '') }}</td>
+                          @for (column of assistantColumns(row); track column) {
+                            <td>{{ assistantValue(row, column) }}</td>
+                          }
                         </tr>
                       }
                     </tbody>
