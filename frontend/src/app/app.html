@@ -1,0 +1,174 @@
+<main class="app-shell" [class.dark]="darkMode">
+  <aside class="sidebar">
+    <button class="brand" type="button" (click)="setView('dashboard')" aria-label="Go to dashboard">
+      <span class="brand-mark">T</span>
+      <span>Tiger<span>AI</span></span>
+    </button>
+
+    <nav aria-label="Primary navigation">
+      <button [class.active]="activeView === 'dashboard'" (click)="setView('dashboard')" type="button">
+        <span class="nav-icon">▦</span> Dashboard
+      </button>
+      <button [class.active]="activeView === 'assistant'" (click)="setView('assistant')" type="button">
+        <span class="nav-icon">✦</span> AI Assistant
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <span class="status-dot"></span>
+      {{ health?.tiger_cloud_connected ? 'Tiger Cloud connected' : 'Demo data mode' }}
+    </div>
+  </aside>
+
+  <section class="workspace">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">ANALYTICS WORKSPACE</p>
+        <h1>{{ activeView === 'dashboard' ? 'Sales overview' : 'AI Data Assistant' }}</h1>
+      </div>
+      <div class="topbar-actions">
+        <span class="demo-badge">Fictional demo</span>
+        <button class="icon-button" type="button" (click)="toggleTheme()" [attr.aria-label]="darkMode ? 'Use light mode' : 'Use dark mode'">
+          {{ darkMode ? '☀' : '◐' }}
+        </button>
+        <button class="avatar" type="button" aria-label="User profile">ES</button>
+      </div>
+    </header>
+
+    @if (loading && activeView === 'dashboard') {
+      <div class="skeleton-grid" aria-label="Loading dashboard">
+        <div></div><div></div><div></div>
+        <div class="wide"></div>
+      </div>
+    } @else if (error) {
+      <div class="error-panel">
+        <strong>Dashboard unavailable</strong>
+        <p>{{ error }}</p>
+        <button type="button" (click)="loadDashboard()">Retry</button>
+      </div>
+    } @else if (activeView === 'dashboard' && dashboard) {
+      <div class="content dashboard-view">
+        <div class="metric-grid">
+          <article class="metric-card">
+            <p>Total revenue</p>
+            <strong>{{ asCurrency(dashboard.summary.total_revenue) }}</strong>
+            <span class="trend positive">30-day period</span>
+          </article>
+          <article class="metric-card">
+            <p>Total sales</p>
+            <strong>{{ dashboard.summary.total_sales | number }}</strong>
+            <span class="trend">Fictional transactions</span>
+          </article>
+          <article class="metric-card">
+            <p>Average ticket</p>
+            <strong>{{ asCurrency(dashboard.summary.average_ticket) }}</strong>
+            <span class="trend">Per transaction</span>
+          </article>
+        </div>
+
+        <div class="dashboard-grid">
+          <article class="panel trend-panel">
+            <div class="panel-header">
+              <div><p>Revenue trend</p><h2>Last 30 days</h2></div>
+              <span class="period">DAILY</span>
+            </div>
+            <div class="bar-chart" aria-label="Daily revenue chart">
+              @for (row of dashboard.trends; track row.date) {
+                <div class="bar" [style.height.%]="row.revenue / 900 * 100" [title]="row.date + ': ' + asCurrency(row.revenue)">
+                  <span></span>
+                </div>
+              }
+            </div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-header">
+              <div><p>Top products</p><h2>By revenue</h2></div>
+            </div>
+            <div class="ranking">
+              @for (product of dashboard.top_products.slice(0, 5); track product.name; let i = $index) {
+                <div class="ranking-row">
+                  <span class="rank">{{ i + 1 }}</span>
+                  <div><strong>{{ product.name }}</strong><small>{{ asCurrency(product.revenue) }}</small></div>
+                  <div class="mini-track"><span [style.width.%]="product.revenue / dashboard.top_products[0].revenue * 100"></span></div>
+                </div>
+              }
+            </div>
+          </article>
+
+          <article class="panel branch-panel">
+            <div class="panel-header">
+              <div><p>Branch performance</p><h2>Revenue by location</h2></div>
+            </div>
+            <div class="branch-list">
+              @for (branch of dashboard.branches; track branch.name) {
+                <div>
+                  <span>{{ branch.name }}</span>
+                  <strong>{{ asCurrency(branch.revenue) }}</strong>
+                </div>
+              }
+            </div>
+          </article>
+        </div>
+      </div>
+    } @else {
+      <div class="content assistant-view">
+        <section class="conversation">
+          <div class="assistant-intro">
+            <span class="assistant-mark">✦</span>
+            <div>
+              <p>DEMO MODE</p>
+              <h2>Ask about the sales dataset</h2>
+            </div>
+          </div>
+
+          <div class="suggestions">
+            <button type="button" (click)="question = 'Which products sold the most?'; askAssistant()">Top products</button>
+            <button type="button" (click)="question = 'Which branch generated more revenue?'; askAssistant()">Branch performance</button>
+            <button type="button" (click)="question = 'What happened in the last 30 days?'; askAssistant()">30-day trend</button>
+          </div>
+
+          @if (assistantLoading) {
+            <div class="assistant-message loading-message"><span></span><span></span><span></span></div>
+          }
+
+          @if (assistantResult) {
+            <article class="assistant-message">
+              <div class="message-meta">
+                <strong>Tiger AI Assistant</strong>
+                <span>{{ assistantResult.mode }} · {{ assistantResult.source }}</span>
+              </div>
+              <p>{{ assistantResult.answer }}</p>
+              @if (assistantResult.execution_ms !== undefined) {
+                <small>Execution time: {{ assistantResult.execution_ms }} ms</small>
+              }
+              @if (assistantResult.sql) {
+                <pre><code>{{ assistantResult.sql }}</code></pre>
+              }
+              @if (assistantResult.data?.length) {
+                <div class="result-table">
+                  <table>
+                    <thead><tr><th>Result</th><th>Value</th></tr></thead>
+                    <tbody>
+                      @for (row of assistantResult.data.slice(0, 8); track $index) {
+                        <tr>
+                          <td>{{ row.name || row.date || row.hour }}</td>
+                          <td>{{ row.revenue ? asCurrency(row.revenue) : (row.sales_count ?? '') }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            </article>
+          }
+
+          <form class="prompt" (ngSubmit)="askAssistant()">
+            <input [(ngModel)]="question" name="question" maxlength="500" placeholder="Ask a question about your data..." aria-label="Assistant question" />
+            <button type="submit" [disabled]="assistantLoading || question.trim().length < 3">→</button>
+          </form>
+        </section>
+      </div>
+    }
+  </section>
+</main>
